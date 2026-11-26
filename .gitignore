@@ -1,0 +1,19 @@
+# Builds and local files
+dist/
+*.exe
+*.pyc
+__pycache__/
+*.log
+*.tmp
+*.bak
+*.bak-*
+
+# Previous prototypes and design references
+archive/
+writing-block.md
+BeamNG Together*
+lua/ge/extensions/beamngTogether.lua
+lua/ge/extensions/miniMP.lua
+ui/modules/apps/BeamNGTogether/
+tools/main.lua.staged
+docs/VERIFICATION.md
