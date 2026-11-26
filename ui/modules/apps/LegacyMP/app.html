@@ -1,0 +1,93 @@
+<div class="lmp-panel" ng-class="{'lmp-light':lmp.theme==='Light','lmp-compact':lmp.layout==='Compact','lmp-wide':lmp.layout==='Wide'}">
+  <style>
+    .lmp-panel { box-sizing:border-box; width:100%; height:100%; overflow:auto; padding:12px; border:1px solid #353535; border-radius:9px; background:rgba(15,15,15,.96); color:#eee; font:13px/1.4 'Segoe UI',Arial,sans-serif; }
+    .lmp-panel * { box-sizing:border-box; }
+    .lmp-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; }
+    .lmp-title { font-size:16px; font-weight:600; }
+    .lmp-state { color:#aaa; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .lmp-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; padding:3px; margin-bottom:11px; border-radius:7px; background:#242424; }
+    .lmp-tabs button { min-width:0; border:0; border-radius:5px; padding:6px 2px; background:transparent; color:#bbb; font:inherit; font-size:11px; cursor:pointer; }
+    .lmp-tabs button.active { background:#3b3b3b; color:#fff; }
+    .lmp-section { margin:10px 0 5px; color:#aaa; font-size:11px; text-transform:uppercase; letter-spacing:.4px; }
+    .lmp-row { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px solid #2d2d2d; color:#aaa; }
+    .lmp-row strong { max-width:65%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#eee; font-weight:500; text-align:right; }
+    .lmp-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:7px 0; }
+    .lmp-grid button,.lmp-single { min-width:0; min-height:35px; padding:6px 8px; border:1px solid #494949; border-radius:6px; background:#292929; color:#eee; font:inherit; text-align:left; cursor:pointer; }
+    .lmp-grid button:hover,.lmp-single:hover { background:#383838; }
+    .lmp-grid button.lmp-primary { border-color:#e9430a; background:#e9430a; color:#fff; }
+    .lmp-grid button.lmp-primary:hover { filter:brightness(1.12); }
+    .lmp-single { width:100%; margin:6px 0; }
+    .lmp-peer { padding:8px 0; border-bottom:1px solid #333; }
+    .lmp-peer small { display:block; color:#aaa; margin-top:2px; }
+    .lmp-peer .lmp-grid { margin:5px 0 0; }
+    .lmp-note { color:#aaa; padding:5px 0; overflow-wrap:anywhere; }
+    .lmp-error { color:#ff8d80; overflow-wrap:anywhere; }
+    .lmp-panel select { width:100%; min-height:31px; border:1px solid #555; border-radius:5px; background:#242424; color:#eee; font:inherit; }
+    .lmp-panel.lmp-light { border-color:#ccc; background:rgba(255,255,255,.97); color:#111; }
+    .lmp-light .lmp-state,.lmp-light .lmp-section,.lmp-light .lmp-row,.lmp-light .lmp-note,.lmp-light .lmp-peer small { color:#666; }
+    .lmp-light .lmp-row,.lmp-light .lmp-peer { border-color:#e6e6e6; }
+    .lmp-light .lmp-row strong { color:#111; }
+    .lmp-light .lmp-tabs { background:#f0f0f0; }
+    .lmp-light .lmp-tabs button { color:#555; }
+    .lmp-light .lmp-tabs button.active { background:#fff; color:#111; }
+    .lmp-light .lmp-tabs button:hover { background:#fff0eb; }
+    .lmp-light .lmp-grid button,.lmp-light .lmp-single,.lmp-light select { border-color:#d0d0d0; background:#fff; color:#111; }
+    .lmp-light .lmp-grid button:hover,.lmp-light .lmp-single:hover { background:#fff0eb; }
+    .lmp-light .lmp-grid button.lmp-primary { border-color:#e9430a; background:#e9430a; color:#fff; }
+    .lmp-light .lmp-error { color:#a52a10; }
+    .lmp-compact { padding:8px; font-size:12px; }
+    .lmp-wide { padding:16px; font-size:14px; }
+  </style>
+  <div class="lmp-head"><span class="lmp-title" ng-style="{color:lmp.accent}">LegacyMP</span><span class="lmp-state">{{lmp.state}}</span></div>
+  <div class="lmp-tabs">
+    <button ng-click="lmp.tab='Overview'" ng-class="{active:lmp.tab==='Overview'}">Overview</button>
+    <button ng-click="lmp.tab='Players'" ng-class="{active:lmp.tab==='Players'}">Players</button>
+    <button ng-click="lmp.tab='Actions'" ng-class="{active:lmp.tab==='Actions'}">Actions</button>
+    <button ng-click="lmp.tab='Network'" ng-class="{active:lmp.tab==='Network'}">Network</button>
+  </div>
+  <div ng-show="lmp.tab==='Overview'">
+    <div class="lmp-row"><span>Room</span><strong>{{lmp.room || '—'}}</strong></div>
+    <div class="lmp-row"><span>Role</span><strong>{{lmp.role || '—'}}</strong></div>
+    <div class="lmp-row"><span>Players</span><strong>{{lmp.state === 'connected' ? lmp.peerCount + 1 : 0}}/{{lmp.maxPlayers}}</strong></div>
+    <div class="lmp-row"><span>Ping</span><strong>{{lmp.rtt == null ? '—' : lmp.rtt}} ms</strong></div>
+    <div class="lmp-row"><span>Session</span><strong>{{lmp.sessionTime || '0:00:00'}}</strong></div>
+    <div class="lmp-row"><span>Distance</span><strong>{{lmp.sessionDistance || '0.0'}} km</strong></div>
+    <div class="lmp-row" ng-if="lmp.convoyLeader"><span>Convoy</span><strong>{{lmp.convoyLeader}}</strong></div>
+    <div class="lmp-note" ng-if="lmp.quick">{{lmp.quick}}</div>
+    <div class="lmp-note" ng-if="lmp.marker">Marker: {{lmp.marker.nickname}} · {{lmp.markerDistance}}</div>
+    <div class="lmp-note" ng-if="lmp.checkpoint">Stage {{lmp.checkpoint.stage || 1}} · {{lmp.checkpointDistance}} · {{lmp.checkpoint.hits.length || 0}} reached</div>
+  </div>
+  <div ng-show="lmp.tab==='Players'">
+    <div class="lmp-peer" ng-repeat="peer in lmp.peerDetails track by peer.id">
+      <strong>{{peer.nickname}}</strong> <small>{{peer.role}}</small>
+      <small ng-if="peer.vehicle">{{peer.vehicle.vehicle}} · {{peer.vehicle.speed}} km/h · {{peer.vehicle.distanceText}} · {{peer.vehicle.direction}} · {{peer.vehicle.ping == null ? '—' : peer.vehicle.ping}} ms <span ng-if="peer.vehicle.parked">· Parked</span></small>
+      <div class="lmp-grid"><button ng-click="lmpTeleport(peer.id)">Go to</button><button ng-click="lmpFollow(peer.id)">Follow</button></div>
+    </div>
+    <div class="lmp-peer" ng-repeat="vehicle in lmp.trafficVehicles track by vehicle.id"><strong>{{vehicle.nickname}}</strong><small>{{vehicle.vehicle}} · {{vehicle.speed}} km/h · {{vehicle.distanceText}}</small></div>
+    <div class="lmp-error" ng-repeat="missing in lmp.assetErrors track by missing.id">{{missing.nickname}}: missing {{missing.asset}}</div>
+    <button class="lmp-single" ng-click="lmpRefreshVehicles()">Refresh cars</button>
+    <button class="lmp-single" ng-if="lmp.convoyLeader" ng-click="lmpLeaveConvoy()">Leave convoy</button>
+  </div>
+  <div ng-show="lmp.tab==='Actions'">
+    <div class="lmp-section">Connection</div>
+    <div class="lmp-grid"><button class="lmp-primary" ng-style="lmp.accentStyle" ng-click="lmpConnect()">Connect</button><button ng-click="lmpReconnect()">Reconnect</button><button ng-click="lmpDisconnect()">Disconnect</button></div>
+    <div class="lmp-section">Session</div>
+    <div class="lmp-grid"><button ng-click="lmpToggleGhost()">{{lmp.ghostMode ? 'Ghost off' : 'Ghost on'}}</button><button ng-click="lmpMarkHere()">Mark here</button><button ng-if="lmp.role === 'HOST'" ng-click="lmpSetCheckpoint()">Next checkpoint</button><button ng-if="lmp.checkpoint" ng-click="lmpCheckpointHit()">Reached</button><button ng-if="lmp.role === 'HOST'" ng-click="lmpGroupTeleport()">Group to me</button></div>
+    <div class="lmp-grid"><select ng-model="lmp.quickCode" ng-init="lmp.quickCode='1'"><option value="1">Wait</option><option value="2">Go</option><option value="3">Stop</option><option value="4">Here</option><option value="5">Follow me</option><option value="6">Hold on</option></select><button ng-click="lmpSendQuick(lmp.quickCode)">Send</button></div>
+    <div class="lmp-section" ng-if="lmp.role === 'HOST'">Traffic · {{lmp.trafficCount}}/6</div>
+    <div class="lmp-grid" ng-if="lmp.role === 'HOST'"><button ng-click="lmpSpawnTraffic()">Add traffic</button><button ng-click="lmpClearTraffic()">Clear traffic</button></div>
+    <div class="lmp-section">Position</div>
+    <div class="lmp-grid"><button ng-if="lmp.role === 'HOST'" ng-click="lmpSetHostSpawn()">Set spawn</button><button ng-if="lmp.hostSpawn" ng-click="lmpGoToHostSpawn()">Go to spawn</button><button ng-click="lmpSaveSession()">Save session</button><button ng-click="lmpRestoreSession()">Restore</button></div>
+  </div>
+  <div ng-show="lmp.tab==='Network'">
+    <div class="lmp-row"><span>Server</span><strong>{{lmp.host}}:{{lmp.port}}</strong></div>
+    <div class="lmp-row"><span>Ping</span><strong>{{lmp.rtt == null ? '—' : lmp.rtt}} ms</strong></div>
+    <div class="lmp-row"><span>Jitter / loss</span><strong>{{lmp.jitter || 0}} ms / {{lmp.loss || 0}}%</strong></div>
+    <div class="lmp-row"><span>Packets</span><strong>{{lmp.packetsSent}} / {{lmp.packetsReceived}}</strong></div>
+    <div class="lmp-row"><span>Rate</span><strong>{{lmp.sendRate || 0}} / {{lmp.receiveRate || 0}} B/s</strong></div>
+    <div class="lmp-row"><span>Updates</span><strong>{{lmp.networkRate}} Hz</strong></div>
+    <div class="lmp-row"><span>Layout</span><select ng-model="lmp.layout" ng-change="lmpSaveLayout()"><option>Default</option><option>Compact</option><option>Wide</option></select></div>
+    <button class="lmp-single" ng-click="lmpRecommend()">Recommend: {{lmp.recommendation || '—'}}</button>
+  </div>
+  <div class="lmp-error" ng-if="lmp.error">{{lmp.error}}</div>
+</div>

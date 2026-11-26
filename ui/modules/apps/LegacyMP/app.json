@@ -1,0 +1,10 @@
+{
+  "domElement": "<legacy-mp></legacy-mp>",
+  "name": "LegacyMP",
+  "types": ["ui.apps.categories.vehicle_control"],
+  "description": "LegacyMP session",
+  "author": "zxcastedx",
+  "version": "0.9.0",
+  "directive": "legacyMp",
+  "css": {"left":"20px","top":"80px","width":"320px","height":"290px","min-width":"300px","min-height":"240px"}
+}

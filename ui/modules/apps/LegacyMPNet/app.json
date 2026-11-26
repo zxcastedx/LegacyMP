@@ -1,0 +1,10 @@
+{
+  "domElement": "<legacy-mp-net></legacy-mp-net>",
+  "name": "LegacyMP Network",
+  "types": ["ui.apps.categories.vehicle_control"],
+  "description": "LegacyMP network status",
+  "author": "zxcastedx",
+  "version": "0.9.0",
+  "directive": "legacyMpNet",
+  "css": {"left":"20px","top":"380px","width":"185px","height":"74px","min-width":"160px","min-height":"65px"}
+}
