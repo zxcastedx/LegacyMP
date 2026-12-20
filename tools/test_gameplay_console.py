@@ -91,6 +91,8 @@ function network.isConnected() return true end
 function network.takePeerStates() local current=incoming; incoming={}; return current end
 function network.sendState(state)
   assert(state.vehicle=='pickup')
+  assert(type(state.acceleration)=='table' and #state.acceleration==3 and
+    type(state.yawRate)=='number','motion fields missing')
   if firstToken then assert(state.token==firstToken,'token changed on temporary vehicle switch')
   else firstToken=state.token end
   sent=sent+1
@@ -104,6 +106,7 @@ end
 function network.disconnect() end
 btNetwork=network
 local gameplay=require('btGameplay')
+btGameplay=gameplay
 assert(gameplay.onExtensionLoaded())
 assert(gameplay.setGhostMode(true) and not collisionsEnabled)
 assert(gameplay.setGhostMode(false) and collisionsEnabled)
@@ -136,9 +139,60 @@ for _,car in ipairs(cars) do if car.model=='pickup' then pickup=car end end
 assert(pickup and (math.abs(pickup.pos.x-1)>4 or math.abs(pickup.pos.y-2)>4),
   'unsafe overlap spawn')
 assert(math.abs(pickup.pos.y-2)<0.01,'spawn moved along driving direction')
+local correctionCar={snaps=0,impulses=0}
+function correctionCar:getVelocity() return {x=0,y=0,z=0} end
+function correctionCar:setPositionRotation() self.snaps=self.snaps+1 end
+function correctionCar:queueLuaCommand() self.impulses=self.impulses+1 end
+local correctionContext={}
+local correctionTarget={p={10,0,0},v={4,0,0},d={0,-1,0},u={0,0,1}}
+local remotePhysics=require('btRemotePhysics')
+assert(remotePhysics.correct(correctionCar,correctionTarget,{x=0,y=0,z=0},10,
+  correctionContext,5,true)=='soft')
+assert(correctionCar.snaps==0 and correctionCar.impulses==1,
+  'ordinary drift caused a teleport')
+correctionTarget.p={60,0,0}
+assert(remotePhysics.correct(correctionCar,correctionTarget,{x=0,y=0,z=0},14,
+  correctionContext,5,true)=='snap')
+assert(correctionCar.snaps==1,'large remote move was not recovered')
 assert(gameplay.spawnTraffic())
 for i=1,20 do gameplay.onUpdate(0.05) end
 assert(#cars==3 and trafficSent>0,string.format('cars=%d traffic=%d',#cars,trafficSent))
+local damage=require('btDamage')
+local queuedDamage,forwardedDamage
+local sourceVehicle={}
+function sourceVehicle:queueLuaCommand(command) queuedDamage=command end
+damage.request(sourceVehicle)
+v={data={beams={{cid=0,id1=0,id2=1}},nodes={
+  {cid=0,pos={x=0,y=0,z=0}},{cid=1,pos={x=1,y=0,z=0}}}}}
+obj={}
+function obj:getID() return 1 end
+function obj:beamIsBroken() return true end
+function obj:getBeamDeformation() return 0.5 end
+function obj:getBeamRestLength() return 1.25 end
+function obj:getNodePosition(id) return {x=id+0.5,y=0,z=0} end
+function obj:queueGameEngineLua(command) forwardedDamage=command end
+assert(loadstring(queuedDamage))()
+assert(forwardedDamage and forwardedDamage:find('onLocalDamage',1,true))
+assert(loadstring(forwardedDamage))()
+local commands={}
+local targetVehicle={}
+function targetVehicle:queueLuaCommand(command) commands[#commands+1]=command end
+damage.apply(targetVehicle,{0},{{0,0.5,0,0},{1,1.5,0,0}},
+  {{0,1.25,0.5}}, {})
+assert(#commands==3,'damage parts were not queued')
+local appliedBeams,appliedNodes,appliedLengths=0,0,0
+function obj:beamIsBroken() return false end
+function obj:breakBeam() appliedBeams=appliedBeams+1 end
+function obj:setNodePosition() appliedNodes=appliedNodes+1 end
+function obj:setBeamLength() appliedLengths=appliedLengths+1 end
+local oldVec3=vec3
+vec3=function(x,y,z) return {x=x,y=y,z=z,toFloat3=function(self) return self end} end
+assert(loadstring(commands[1]))()
+assert(loadstring(commands[2]))()
+assert(loadstring(commands[3]))()
+vec3=oldVec3
+assert(appliedBeams==1 and appliedNodes==2 and appliedLengths==1,
+  'deformation apply failed')
 gameplay.disconnect()
 assert(cars[1].deleted and cars[2].deleted)
 print('LMP_GAMEPLAY_OK')

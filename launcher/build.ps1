@@ -1,57 +1,74 @@
+[CmdletBinding()]
+param(
+    [ValidateSet('Release', 'Debug')]
+    [string]$Configuration = 'Release'
+)
+
 $ErrorActionPreference = 'Stop'
-$project = Split-Path -Parent $PSScriptRoot
-$compiler = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-if (-not (Test-Path -LiteralPath $compiler)) {
-  $compiler = 'C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe'
+$Project = Join-Path $PSScriptRoot 'LegacyMP.csproj'
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+$Output = Join-Path $RepoRoot 'dist'
+
+function Stop-Build([string]$Message) {
+    Write-Host "BUILD ERROR: $Message" -ForegroundColor Red
+    exit 1
 }
-$output = Join-Path $project 'dist\LegacyMP.exe'
-& $compiler /nologo /codepage:65001 /target:winexe /optimize+ "/win32icon:$(Join-Path $PSScriptRoot 'LegacyMP.ico')" "/out:$output" `
-  /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll `
-  /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
-  "/resource:$(Join-Path $project 'lua\ge\extensions\btNetwork.lua'),LMP.NetworkLua" `
-  "/resource:$(Join-Path $project 'lua\ge\extensions\btGameplay.lua'),LMP.GameplayLua" `
-  "/resource:$(Join-Path $project 'lua\ge\extensions\btRemoteVehicles.lua'),LMP.RemoteLua" `
-  "/resource:$(Join-Path $project 'lua\ge\extensions\btRemotePhysics.lua'),LMP.RemotePhysicsLua" `
-  "/resource:$(Join-Path $project 'lua\ge\extensions\btTraffic.lua'),LMP.TrafficLua" `
-  "/resource:$(Join-Path $project 'lua\ge\extensions\btDamage.lua'),LMP.DamageLua" `
-  "/resource:$(Join-Path $project 'lua\ge\extensions\btStatistics.lua'),LMP.StatisticsLua" `
-  "/resource:$(Join-Path $project 'lua\ge\extensions\btSessionActions.lua'),LMP.SessionActionsLua" `
-  "/resource:$(Join-Path $project 'lua\ge\extensions\btNameplates.lua'),LMP.NameplatesLua" `
-  "/resource:$(Join-Path $project 'lua\ge\extensions\btSessionStore.lua'),LMP.SessionStoreLua" `
-  "/resource:$(Join-Path $project 'lua\ge\extensions\btDiagnostics.lua'),LMP.DiagnosticsLua" `
-  "/resource:$(Join-Path $project 'ui\modules\apps\LegacyMP\app.json'),LMP.AppJson" `
-  "/resource:$(Join-Path $project 'ui\modules\apps\LegacyMP\app.js'),LMP.AppJs" `
-  "/resource:$(Join-Path $project 'ui\modules\apps\LegacyMP\app.html'),LMP.AppHtml" `
-  "/resource:$(Join-Path $project 'ui\modules\apps\LegacyMPNet\app.json'),LMP.NetAppJson" `
-  "/resource:$(Join-Path $project 'ui\modules\apps\LegacyMPNet\app.js'),LMP.NetAppJs" `
-  "/resource:$(Join-Path $project 'ui\modules\apps\LegacyMPNet\app.html'),LMP.NetAppHtml" `
-  (Join-Path $PSScriptRoot 'Program.cs') `
-  (Join-Path $PSScriptRoot 'MainForm.cs') `
-  (Join-Path $PSScriptRoot 'SettingsForm.cs') `
-  (Join-Path $PSScriptRoot 'SetupForm.cs') `
-  (Join-Path $PSScriptRoot 'LauncherTheme.cs') `
-  (Join-Path $PSScriptRoot 'ThemeGroupBox.cs') `
-  (Join-Path $PSScriptRoot 'Installer.cs') `
-  (Join-Path $PSScriptRoot 'RelayServer.cs') `
-  (Join-Path $PSScriptRoot 'LegacyPaths.cs') `
-  (Join-Path $PSScriptRoot 'LauncherSettings.cs') `
-  (Join-Path $PSScriptRoot 'GameInstallation.cs') `
-  (Join-Path $PSScriptRoot 'GameProcessLauncher.cs') `
-  (Join-Path $PSScriptRoot 'ConnectionProbe.cs') `
-  (Join-Path $PSScriptRoot 'DiagnosticsReport.cs') `
-  (Join-Path $PSScriptRoot 'LauncherLog.cs') `
-  (Join-Path $PSScriptRoot 'ProfileForm.cs') `
-  (Join-Path $PSScriptRoot 'AvatarStore.cs') `
-  (Join-Path $PSScriptRoot 'RoomInvite.cs') `
-  (Join-Path $PSScriptRoot 'AboutView.cs') `
-  (Join-Path $PSScriptRoot 'ChangelogForm.cs') `
-  (Join-Path $PSScriptRoot 'AssemblyInfo.cs')
-if ($LASTEXITCODE -ne 0) { throw "C# build failed: $LASTEXITCODE" }
-$desktop = [Environment]::GetFolderPath('DesktopDirectory')
-$desktopOutput = Join-Path $desktop 'LegacyMP.exe'
+
+Write-Host 'LegacyMP 0.9.1 launcher build' -ForegroundColor Cyan
+Write-Host "Project: $Project"
+
+if (-not (Test-Path -LiteralPath $Project -PathType Leaf)) {
+    Stop-Build "Project file not found: $Project"
+}
+
+$DotnetCommand = Get-Command 'dotnet' -ErrorAction SilentlyContinue
+if ($null -eq $DotnetCommand) {
+    Stop-Build 'The .NET SDK is not installed. Install .NET 8 SDK or newer (x64), then reopen the terminal: https://dotnet.microsoft.com/download/dotnet/8.0'
+}
+
+$sdkOutput = @(& $DotnetCommand.Source --list-sdks 2>&1)
+$sdkExitCode = $LASTEXITCODE
+if ($sdkExitCode -ne 0 -or $sdkOutput.Count -eq 0) {
+    Stop-Build 'dotnet is installed, but no .NET SDK was found. Install the SDK, not only the Runtime.'
+}
+$sdkVersions = @()
+foreach ($line in $sdkOutput) {
+    if ([string]$line -match '^\s*(\d+)\.(\d+)\.(\d+)') {
+        $sdkVersions += [version]("$($Matches[1]).$($Matches[2]).$($Matches[3])")
+    }
+}
+if (@($sdkVersions | Where-Object { $_.Major -ge 8 }).Count -eq 0) {
+    Stop-Build 'This build script requires .NET SDK 8.0 or newer.'
+}
+
+$tempOutput = Join-Path $RepoRoot 'build-output'
+if (Test-Path -LiteralPath $tempOutput) { Remove-Item -LiteralPath $tempOutput -Recurse -Force }
+New-Item -ItemType Directory -Path $tempOutput -Force | Out-Null
+
+Push-Location $PSScriptRoot
 try {
-  Copy-Item -LiteralPath $output -Destination $desktopOutput -Force -ErrorAction Stop
-} catch [System.IO.IOException] {
-  throw 'Close LegacyMP.exe before copying the new build to the desktop.'
+    & $DotnetCommand.Source restore $Project
+    if ($LASTEXITCODE -ne 0) { Stop-Build 'NuGet restore failed.' }
+
+    & $DotnetCommand.Source build $Project --configuration $Configuration --no-restore
+    if ($LASTEXITCODE -ne 0) { Stop-Build 'Launcher compilation failed. See compiler errors above.' }
+
+    $BuiltExe = Join-Path $PSScriptRoot "bin\$Configuration\net40\LegacyMP.exe"
+    if (-not (Test-Path -LiteralPath $BuiltExe -PathType Leaf)) {
+        Stop-Build "Build reported success, but EXE was not found: $BuiltExe"
+    }
+
+    Copy-Item -LiteralPath $BuiltExe -Destination (Join-Path $tempOutput 'LegacyMP.exe') -Force
+    $hash = (Get-FileHash -LiteralPath (Join-Path $tempOutput 'LegacyMP.exe') -Algorithm SHA256).Hash
+    Set-Content -LiteralPath (Join-Path $tempOutput 'SHA256.txt') -Value "$hash  LegacyMP.exe" -Encoding ASCII
+
+    if (Test-Path -LiteralPath $Output) { Remove-Item -LiteralPath $Output -Recurse -Force }
+    Move-Item -LiteralPath $tempOutput -Destination $Output
+    Write-Host "EXE created: $(Join-Path $Output 'LegacyMP.exe')" -ForegroundColor Green
+    Write-Host "SHA-256: $hash"
+    Write-Host 'Launcher baseline is 0.9.1. The new Network Core is not yet wired into the live game-session flow.' -ForegroundColor Yellow
 }
-Write-Output $desktopOutput
+finally {
+    Pop-Location
+    if (Test-Path -LiteralPath $tempOutput) { Remove-Item -LiteralPath $tempOutput -Recurse -Force -ErrorAction SilentlyContinue }
+}

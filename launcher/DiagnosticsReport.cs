@@ -1,59 +1,69 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using System.Collections.Generic;
 using System.Web.Script.Serialization;
 
-namespace LegacyMP
+namespace LegacyMP;
+
+internal static class DiagnosticsReport
 {
-    internal static class DiagnosticsReport
-    {
-        internal static string Save(LauncherSettings settings, bool hosting)
-        {
-            string path = Path.Combine(LegacyPaths.DataDirectory, "diagnostics.txt");
-            var text = new StringBuilder();
-            text.AppendLine("LegacyMP Diagnostics");
-            text.AppendLine("Time: " + DateTime.UtcNow.ToString("u"));
-            text.AppendLine("OS: " + Environment.OSVersion);
-            text.AppendLine("Game: " + GameInstallation.Version(settings.GamePath));
-            text.AppendLine("Game files: " + (GameInstallation.IsValid(settings.GamePath) ? "OK" : "Missing"));
-            text.AppendLine("Host: " + settings.Host);
-            text.AppendLine("Port: " + settings.Port);
-            text.AppendLine("Room: " + settings.Room);
-            text.AppendLine("Relay: " + (hosting ? "Listening" : "Stopped"));
-            text.AppendLine("Rate: " + settings.NetworkRate);
-            text.AppendLine("Interpolation: " + settings.InterpolationMs);
-            text.AppendLine("Extrapolation: " + settings.MaxExtrapolationMs);
-            text.AppendLine("Timeout: " + settings.ConnectionTimeoutMs);
-            try
-            {
-                string snapshot = Path.Combine(LegacyPaths.UserGameDirectory, @"settings\legacyMP-diagnostics.json");
-                var values = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(snapshot));
-                if (values != null)
-                {
-                    string[] fields = { "version", "protocolVersion", "state", "role", "peers",
-                        "rttMs", "jitterMs", "lossPct", "packetsSent", "packetsReceived",
-                        "bytesSent", "bytesReceived", "lastError", "recentErrors" };
-                    foreach (string field in fields)
-                    {
-                        object value;
-                        if (values.TryGetValue(field, out value) && value != null)
-                        {
-                            var errors = value as System.Collections.IEnumerable;
-                            if (errors != null && !(value is string))
-                            {
-                                var parts = new List<string>();
-                                foreach (object error in errors) parts.Add(Convert.ToString(error));
-                                text.AppendLine(field + ": " + string.Join(" | ", parts.ToArray()));
-                            }
-                            else text.AppendLine(field + ": " + Convert.ToString(value));
-                        }
-                    }
-                }
-            }
-            catch { }
-            File.WriteAllText(path, text.ToString(), new UTF8Encoding(false));
-            return path;
-        }
-    }
+	internal static string Save(LauncherSettings settings, bool hosting)
+	{
+		string text = Path.Combine(LegacyPaths.DataDirectory, "diagnostics.txt");
+		StringBuilder stringBuilder = new StringBuilder();
+		stringBuilder.AppendLine("LegacyMP Diagnostics");
+		stringBuilder.AppendLine("Time: " + DateTime.UtcNow.ToString("u"));
+		stringBuilder.AppendLine("OS: " + Environment.OSVersion);
+		stringBuilder.AppendLine("Game: " + GameInstallation.Version(settings.GamePath));
+		stringBuilder.AppendLine("Game files: " + (GameInstallation.IsValid(settings.GamePath) ? "OK" : "Missing"));
+		stringBuilder.AppendLine("Host: " + settings.Host);
+		stringBuilder.AppendLine("Port: " + settings.Port);
+		stringBuilder.AppendLine("Room: " + settings.Room);
+		stringBuilder.AppendLine("Relay: " + (hosting ? "Listening" : "Stopped"));
+		stringBuilder.AppendLine("Rate: " + settings.NetworkRate);
+		stringBuilder.AppendLine("Interpolation: " + settings.InterpolationMs);
+		stringBuilder.AppendLine("Extrapolation: " + settings.MaxExtrapolationMs);
+		stringBuilder.AppendLine("Timeout: " + settings.ConnectionTimeoutMs);
+		try
+		{
+			string path = Path.Combine(LegacyPaths.UserGameDirectory, "settings\\legacyMP-diagnostics.json");
+			Dictionary<string, object> dictionary = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
+			if (dictionary != null)
+			{
+				string[] array = new string[14]
+				{
+					"version", "protocolVersion", "state", "role", "peers", "rttMs", "jitterMs", "lossPct", "packetsSent", "packetsReceived",
+					"bytesSent", "bytesReceived", "lastError", "recentErrors"
+				};
+				string[] array2 = array;
+				foreach (string text2 in array2)
+				{
+					if (!dictionary.TryGetValue(text2, out var value) || value == null)
+					{
+						continue;
+					}
+					if (value is IEnumerable enumerable && !(value is string))
+					{
+						List<string> list = new List<string>();
+						foreach (object item in enumerable)
+						{
+							list.Add(Convert.ToString(item));
+						}
+						stringBuilder.AppendLine(text2 + ": " + string.Join(" | ", list.ToArray()));
+					}
+					else
+					{
+						stringBuilder.AppendLine(text2 + ": " + Convert.ToString(value));
+					}
+				}
+			}
+		}
+		catch
+		{
+		}
+		File.WriteAllText(text, stringBuilder.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+		return text;
+	}
 }

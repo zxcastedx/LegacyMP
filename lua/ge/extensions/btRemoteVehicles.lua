@@ -45,6 +45,19 @@ end
 local function mix(a,b,t)
   return {a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t,a[3]+(b[3]-a[3])*t}
 end
+local function hermite(a,b,t,span)
+  local t2,t3=t*t,t*t*t
+  local h0,h1=2*t3-3*t2+1,t3-2*t2+t
+  local h2,h3=-2*t3+3*t2,t3-t2
+  return {
+    h0*a.p[1]+h1*a.v[1]*span+h2*b.p[1]+h3*b.v[1]*span,
+    h0*a.p[2]+h1*a.v[2]*span+h2*b.p[2]+h3*b.v[2]*span,
+    h0*a.p[3]+h1*a.v[3]*span+h2*b.p[3]+h3*b.v[3]*span}
+end
+local function yawVector(v,angle)
+  local c,s=math.cos(angle),math.sin(angle)
+  return {v[1]*c-v[2]*s,v[1]*s+v[2]*c,v[3]}
+end
 local function safeName(value)
   return type(value)=='string' and #value>0 and #value<65 and value:match('^[%w_%-]+$')~=nil
 end
@@ -76,6 +89,8 @@ local function clearVehicle(context)
   context.appliedInput=nil
   context.appliedElectrics=nil
   context.appliedBroken=nil
+  context.appliedNodes=nil
+  context.appliedDeformed=nil
   context.appliedColor=nil
   context.spawnFailures=0
   if pendingSpawn==context.id then pendingSpawn=nil end
@@ -134,10 +149,17 @@ function M.accept(packet,clock)
   local sample={time=clock,p=position,v=velocity,d=norm(front),u=norm(up),input=input,
     model=state.vehicle,config=config,token=state.token,damage=finite(state.damage) and state.damage or 0,
     broken=damage.valid(state.broken) and state.broken or nil,
+    nodes=damage.validNodes(state.nodes) and state.nodes or nil,
+    deformed=damage.validDeformed(state.deformed) and state.deformed or nil,
     ping=finite(state.ping) and clamp(math.floor(state.ping),0,10000) or nil,
     convoyLeader=type(state.convoyLeader)=='string' and
       state.convoyLeader:match('^[a-fA-F0-9]+$') and state.convoyLeader or nil,
     colors=validColors(state.colors),parked=state.parked==true}
+  local acceleration=point(state.acceleration)
+  sample.a=acceleration and {
+    clamp(acceleration[1],-40,40),clamp(acceleration[2],-40,40),
+    clamp(acceleration[3],-40,40)} or {0,0,0}
+  sample.w=finite(state.yawRate) and clamp(state.yawRate,-4,4) or 0
   if type(state.electrics)=='table' then
     sample.electrics={}
     for i=1,6 do
@@ -150,6 +172,23 @@ function M.accept(packet,clock)
     previous.config~=sample.config) then
     clearVehicle(context)
     context.samples={}
+    previous=nil
+  end
+  if previous then
+    local dt=sample.time-previous.time
+    if dt>=0.02 and dt<=0.5 then
+      if not acceleration then
+        sample.a={clamp((sample.v[1]-previous.v[1])/dt,-40,40),
+          clamp((sample.v[2]-previous.v[2])/dt,-40,40),
+          clamp((sample.v[3]-previous.v[3])/dt,-40,40)}
+      end
+      if not finite(state.yawRate) then
+        sample.w=clamp(math.atan2(previous.d[1]*sample.d[2]-previous.d[2]*sample.d[1],
+          previous.d[1]*sample.d[1]+previous.d[2]*sample.d[2])/dt,-4,4)
+      end
+      sample.a=mix(previous.a,sample.a,0.5)
+      sample.w=previous.w*0.5+sample.w*0.5
+    end
   end
   context.samples[#context.samples+1]=sample
   while #context.samples>12 do table.remove(context.samples,1) end
@@ -166,17 +205,28 @@ local function sampleAt(context,time,maxExtrapolation)
       local a=samples[i-1]
       local span=b.time-a.time
       local t=span>0 and clamp((time-a.time)/span,0,1) or 1
-      return {p=mix(a.p,b.p,t),v=mix(a.v,b.v,t),d=norm(mix(a.d,b.d,t)) or b.d,
+      return {p=span>0 and span<=0.3 and hermite(a,b,t,span) or mix(a.p,b.p,t),
+        v=mix(a.v,b.v,t),a=mix(a.a,b.a,t),w=a.w+(b.w-a.w)*t,
+        d=norm(mix(a.d,b.d,t)) or b.d,
         u=norm(mix(a.u,b.u,t)) or b.u,input=b.input,model=b.model,
-        config=b.config,token=b.token,electrics=b.electrics,broken=b.broken,colors=b.colors,
+        config=b.config,token=b.token,electrics=b.electrics,broken=b.broken,
+        nodes=b.nodes,deformed=b.deformed,colors=b.colors,
         convoyLeader=b.convoyLeader,ping=b.ping,parked=b.parked}
     end
   end
   local last=samples[count]
   local ahead=clamp(time-last.time,0,maxExtrapolation)
-  return {p={last.p[1]+last.v[1]*ahead,last.p[2]+last.v[2]*ahead,last.p[3]+last.v[3]*ahead},v=last.v,
-    d=last.d,u=last.u,input=last.input,model=last.model,config=last.config,token=last.token,
-    electrics=last.electrics,broken=last.broken,colors=last.colors,
+  local half=0.5*ahead*ahead
+  return {p={last.p[1]+last.v[1]*ahead+last.a[1]*half,
+    last.p[2]+last.v[2]*ahead+last.a[2]*half,
+    last.p[3]+last.v[3]*ahead+last.a[3]*half},
+    v={last.v[1]+last.a[1]*ahead,last.v[2]+last.a[2]*ahead,
+      last.v[3]+last.a[3]*ahead},a=last.a,w=last.w,
+    d=norm(yawVector(last.d,last.w*ahead)) or last.d,
+    u=norm(yawVector(last.u,last.w*ahead)) or last.u,
+    input=last.input,model=last.model,config=last.config,token=last.token,
+    electrics=last.electrics,broken=last.broken,nodes=last.nodes,
+    deformed=last.deformed,colors=last.colors,
     convoyLeader=last.convoyLeader,ping=last.ping,parked=last.parked}
 end
 
@@ -390,10 +440,20 @@ function M.update(mine,clock,interpolation,maxExtrapolation,snapMeters,spawnGap)
         if context.spawnOffset then
           local own=mine and mine:getPosition()
           if not own or distance({own.x,own.y,own.z},target.p)>6 then
-            context.spawnOffset=nil
-          else
-            target.p={target.p[1]+context.spawnOffset[1],target.p[2]+context.spawnOffset[2],target.p[3]}
+            local offset=context.spawnOffset
+            local length=magnitude(offset)
+            local dt=clamp(clock-(context.lastOffsetAt or clock),0,0.1)
+            local remaining=math.max(0,length-3*dt)
+            if remaining<0.01 then
+              context.spawnOffset=nil
+            else
+              context.spawnOffset={offset[1]*remaining/length,
+                offset[2]*remaining/length,offset[3]*remaining/length}
+            end
           end
+          context.lastOffsetAt=clock
+          local offset=context.spawnOffset
+          if offset then target.p={target.p[1]+offset[1],target.p[2]+offset[2],target.p[3]+offset[3]} end
         end
         local actual=obj:getPosition()
         local ok,err=pcall(function()
@@ -412,7 +472,7 @@ function M.update(mine,clock,interpolation,maxExtrapolation,snapMeters,spawnGap)
         if target.parked then target.input[4]=1 end
         applyInput(context,obj,target.input,clock)
         applyElectrics(context,obj,target.electrics,clock)
-        damage.apply(obj,target.broken,context)
+        damage.apply(obj,target.broken,target.nodes,target.deformed,context)
         if target.colors and core_vehicles.setVehicleColors then
           local serialized=table.concat(target.colors[1],',')
           if serialized~=context.appliedColor then

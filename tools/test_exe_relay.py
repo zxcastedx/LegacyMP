@@ -2,14 +2,16 @@
 import json
 import socket
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 
 root = Path(__file__).resolve().parents[1]
 exe = root / "dist" / "LegacyMP.exe"
+address = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1"
 probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-probe.bind(("127.0.0.1", 0))
+probe.bind((address, 0))
 port = probe.getsockname()[1]
 probe.close()
 process = subprocess.Popen([str(exe), "--server", str(port)], creationflags=subprocess.CREATE_NO_WINDOW)
@@ -17,7 +19,7 @@ clients = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(4)]
 
 
 def send(index, packet):
-    clients[index].sendto(json.dumps(packet).encode(), ("127.0.0.1", port))
+    clients[index].sendto(json.dumps(packet).encode(), (address, port))
 
 
 def receive(index):
@@ -27,7 +29,7 @@ def receive(index):
 try:
     time.sleep(0.2)
     for client in clients:
-        client.bind(("127.0.0.1", 0))
+        client.bind((address, 0))
         client.settimeout(1)
     for index, nick in enumerate(("Alice", "Bob")):
         packet = {"type": "HELLO", "version": 1, "room": "TEST", "nickname": nick}

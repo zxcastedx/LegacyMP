@@ -23,10 +23,15 @@ local maxExtrapolation = 0.10
 local cfg = {host='127.0.0.1',port=27015,room='LEGACY',nickname='Player',playerLimit=10,
   password='',autoConnect=false,autoReconnect=true,showRemoteVehicles=true}
 local clock,sendTimer,inputTimer,damageTimer,statusTimer,reconnectAt = 0,0,0,0,0,0
+local displayHost=nil
+local displayPort=nil
 local ownInput = {0,0,0,0,0,0}
 local ownElectrics = {0,0,0,0,0,0}
 local ownBroken = {}
+local ownNodes = {}
+local ownDeformed = {}
 local ownId,ownGeneration = nil,0
+local previousMotion=nil
 local timeSyncTimer=0
 local lastMarkerAt=nil
 local markerActive=false
@@ -79,7 +84,7 @@ local function publishStatus()
     if p then checkpointDistance=math.floor(math.sqrt((p.x-q[1])^2+(p.y-q[2])^2+(p.z-q[3])^2)+0.5) end
   end
   guihooks.trigger('LMPStatus',{
-    state=s.state,host=cfg.host,port=cfg.port,room=cfg.room,nickname=cfg.nickname,
+    state=s.state,host=displayHost or cfg.host,port=displayPort or cfg.port,room=cfg.room,nickname=cfg.nickname,
     uiTheme=uiTheme,accentHex=accentHex,ghostMode=ghostMode,
     peers=s.peers or {},peerDetails=s.peer_details or {},role=s.role,
     peerCount=s.peer_count or 0,maxPlayers=s.max_players or cfg.playerLimit,
@@ -384,8 +389,11 @@ function M.onLocalInput(throttle,brake,steering,parkingBrake,gear,damage,lights,
   for i=1,6 do if finite(states[i]) then ownElectrics[i]=clamp(math.floor(states[i]),0,i==1 and 2 or 1) end end
 end
 
-function M.onLocalDamage(list)
-  if damage.valid(list) then ownBroken=list end
+function M.onLocalDamage(vehicleId,broken,nodes,deformed)
+  if vehicleId~=ownId then return end
+  if damage.valid(broken) then ownBroken=broken end
+  if damage.validNodes(nodes) then ownNodes=nodes end
+  if damage.validDeformed(deformed) then ownDeformed=deformed end
 end
 
 local function requestInput(vehicle)
@@ -424,21 +432,43 @@ local function ownVehicleState(vehicle)
     local primary=rgba(object.color)
     if primary then colors={primary,rgba(object.colorPalette0),rgba(object.colorPalette1)} end
   end
+  local acceleration={0,0,0}
+  local yawRate=0
+  if previousMotion and previousMotion.id==vehicle:getID() and
+    previousMotion.generation==ownGeneration then
+    local dt=clock-previousMotion.time
+    if dt>=0.02 and dt<=0.5 then
+      acceleration={
+        clamp((velocity.x-previousMotion.velocity[1])/dt,-40,40),
+        clamp((velocity.y-previousMotion.velocity[2])/dt,-40,40),
+        clamp((velocity.z-previousMotion.velocity[3])/dt,-40,40)}
+      local old=previousMotion.front
+      yawRate=clamp(math.atan2(old[1]*front.y-old[2]*front.x,
+        old[1]*front.x+old[2]*front.y)/dt,-4,4)
+    end
+  end
+  previousMotion={id=vehicle:getID(),generation=ownGeneration,time=clock,
+    velocity={velocity.x,velocity.y,velocity.z},front={front.x,front.y}}
   return {
     vehicle=model,config=config,token=tostring(ownGeneration),
     colors=colors,
     position={position.x,position.y,position.z},velocity={velocity.x,velocity.y,velocity.z},
+    acceleration=acceleration,yawRate=yawRate,
     front={front.x,front.y,front.z},up={up.x,up.y,up.z},
     input={ownInput[1],ownInput[2],ownInput[3],ownInput[4],ownInput[5]},
     parked=ownInput[4]>0.5 and
       (velocity.x^2+velocity.y^2+velocity.z^2)<0.25,
     electrics={ownElectrics[1],ownElectrics[2],ownElectrics[3],ownElectrics[4],ownElectrics[5],ownElectrics[6]},
-    damage=ownInput[6],broken=ownBroken,convoyLeader=convoyLeaderId,ping=ownPing
+    damage=ownInput[6],broken=ownBroken,nodes=ownNodes,deformed=ownDeformed,
+    convoyLeader=convoyLeaderId,ping=ownPing
   }
 end
 
 function M.onVehicleResetted(id)
-  if id==ownId then ownGeneration=ownGeneration+1 end
+  if id==ownId then
+    ownGeneration=ownGeneration+1; previousMotion=nil
+    ownBroken={}; ownNodes={}; ownDeformed={}
+  end
 end
 
 function M.onPreRender()
@@ -457,6 +487,7 @@ function M.onUpdate(dt)
   local network=net()
   if not network then return end
   local state=network.status(false)
+  local motionTime=network.nowSeconds and network.nowSeconds() or clock
   diagnostics.write(state,clock,false)
   local checkpoint=network.getCheckpoint and network.getCheckpoint()
   if checkpoint and checkpoint.id~=lastCheckpointId then
@@ -545,10 +576,13 @@ function M.onUpdate(dt)
   if cfg.showRemoteVehicles then
     if network.getPeers then remote.reconcile(network.getPeers()) end
     if network.takePeerStates then
-      for _,packet in pairs(network.takePeerStates()) do remote.accept(packet,clock) end
+      for _,packet in pairs(network.takePeerStates()) do
+        remote.accept(packet,tonumber(packet.received_at) and
+          packet.received_at/1000 or motionTime)
+      end
     else
       local packet=network.getLastPeerState and network.getLastPeerState()
-      if packet then remote.accept(packet,clock) end
+      if packet then remote.accept(packet,motionTime) end
     end
   else
     remote.clear()
@@ -562,7 +596,10 @@ function M.onUpdate(dt)
     if own then pcall(function() be:enterVehicle(0,own) end) end
     return
   end
-  if mine:getID()~=ownId then ownId=mine:getID(); ownGeneration=ownGeneration+1 end
+  if mine:getID()~=ownId then
+    ownId=mine:getID(); ownGeneration=ownGeneration+1; previousMotion=nil
+    ownBroken={}; ownNodes={}; ownDeformed={}
+  end
   if state.peer_count>0 then
     inputTimer=inputTimer+dt
     if inputTimer>=inputInterval then inputTimer=0; requestInput(mine) end
@@ -576,7 +613,7 @@ function M.onUpdate(dt)
     end
   end
   if cfg.showRemoteVehicles then
-    remote.update(mine,clock,interpolation,maxExtrapolation,snapMeters,spawnGap)
+    remote.update(mine,motionTime,interpolation,maxExtrapolation,snapMeters,spawnGap)
   end
 end
 
@@ -588,7 +625,9 @@ function M.onExtensionLoaded()
     return os and type(os.getenv)=='function' and os.getenv(name) or nil
   end
   local host=fromEnv('LMP_HOST') or saved.host or cfg.host
+  displayHost=fromEnv('LMP_DISPLAY_HOST') or saved.displayHost or host
   local port=tonumber(fromEnv('LMP_PORT') or saved.port or cfg.port)
+  displayPort=tonumber(fromEnv('LMP_DISPLAY_PORT') or saved.displayPort) or port
   local room=fromEnv('LMP_ROOM') or saved.room or cfg.room
   local nickname=fromEnv('LMP_NICK') or saved.nickname or cfg.nickname
   local playerLimit=tonumber(saved.playerLimit) or cfg.playerLimit

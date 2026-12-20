@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net40</TargetFramework>
+    <LangVersion>10.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AssemblyName>LegacyMP</AssemblyName>
+    <RootNamespace>LegacyMP</RootNamespace>
+    <ApplicationIcon>LegacyMP.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <CheckForOverflowUnderflow>false</CheckForOverflowUnderflow>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net40" Version="1.0.3" PrivateAssets="All" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\lua\ge\extensions\btNetwork.lua" LogicalName="LMP.NetworkLua" />
+    <EmbeddedResource Include="..\lua\ge\extensions\btGameplay.lua" LogicalName="LMP.GameplayLua" />
+    <EmbeddedResource Include="..\lua\ge\extensions\btRemoteVehicles.lua" LogicalName="LMP.RemoteLua" />
+    <EmbeddedResource Include="..\lua\ge\extensions\btRemotePhysics.lua" LogicalName="LMP.RemotePhysicsLua" />
+    <EmbeddedResource Include="..\lua\ge\extensions\btTraffic.lua" LogicalName="LMP.TrafficLua" />
+    <EmbeddedResource Include="..\lua\ge\extensions\btDamage.lua" LogicalName="LMP.DamageLua" />
+    <EmbeddedResource Include="..\lua\ge\extensions\btStatistics.lua" LogicalName="LMP.StatisticsLua" />
+    <EmbeddedResource Include="..\lua\ge\extensions\btSessionActions.lua" LogicalName="LMP.SessionActionsLua" />
+    <EmbeddedResource Include="..\lua\ge\extensions\btNameplates.lua" LogicalName="LMP.NameplatesLua" />
+    <EmbeddedResource Include="..\lua\ge\extensions\btSessionStore.lua" LogicalName="LMP.SessionStoreLua" />
+    <EmbeddedResource Include="..\lua\ge\extensions\btDiagnostics.lua" LogicalName="LMP.DiagnosticsLua" />
+    <EmbeddedResource Include="..\ui\modules\apps\LegacyMP\app.json" LogicalName="LMP.AppJson" />
+    <EmbeddedResource Include="..\ui\modules\apps\LegacyMP\app.js" LogicalName="LMP.AppJs" />
+    <EmbeddedResource Include="..\ui\modules\apps\LegacyMP\app.html" LogicalName="LMP.AppHtml" />
+    <EmbeddedResource Include="..\ui\modules\apps\LegacyMPNet\app.json" LogicalName="LMP.NetAppJson" />
+    <EmbeddedResource Include="..\ui\modules\apps\LegacyMPNet\app.js" LogicalName="LMP.NetAppJs" />
+    <EmbeddedResource Include="..\ui\modules\apps\LegacyMPNet\app.html" LogicalName="LMP.NetAppHtml" />
+  </ItemGroup>
+</Project>

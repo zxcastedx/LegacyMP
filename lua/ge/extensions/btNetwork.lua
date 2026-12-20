@@ -10,7 +10,7 @@
 
 local M = {}
 
-M.version = '0.9.0 Preview'
+M.version = '0.9.1'
 M.protocolVersion = 1
 
 local LOG_TAG = 'legacyMPNetwork'
@@ -1147,6 +1147,10 @@ function M.getPeerDetails()
     result[#result+1] = {id=id,nickname=rt.peers[id],role=rt.peerRoles[id]}
   end
   return result
+end
+
+function M.nowSeconds()
+  return sessionMs()/1000
 end
 
 function M.status(verbose)

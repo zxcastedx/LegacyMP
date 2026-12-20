@@ -1,19 +1,40 @@
-# Builds and local files
+# Build outputs
+bin/
+obj/
 dist/
+build-output/
+artifacts/
+
+# Compiled binaries and debug symbols
 *.exe
-*.pyc
-__pycache__/
+*.dll
+*.so
+*.dylib
+*.pdb
+*.mdb
+
+# Runtime / temporary files
 *.log
 *.tmp
 *.bak
 *.bak-*
+*.pyc
+__pycache__/
 
-# Previous prototypes and design references
-archive/
-writing-block.md
-BeamNG Together*
-lua/ge/extensions/beamngTogether.lua
-lua/ge/extensions/miniMP.lua
-ui/modules/apps/BeamNGTogether/
-tools/main.lua.staged
-docs/VERIFICATION.md
+# Local IDE files
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+
+# Local state and secrets
+*.local.json
+*.local.yaml
+*.key
+*.pem
+*.pfx
+
+# OS noise
+.DS_Store
+Thumbs.db
